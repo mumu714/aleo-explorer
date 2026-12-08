@@ -952,6 +952,9 @@ class Constructor(Serializable, JSONSerialize):
         commands = Vec[Command, u16].load(data)
         return cls(commands=commands)
 
+    def json(self, compatible: bool = False) -> JSONType:
+        return {"commands": self.commands.json(compatible)}
+
 
 class ViewOutput(Serializable, JSONSerialize):
 
@@ -2042,13 +2045,8 @@ class Owner(EnumBaseSerialize, RustEnum, Serializable, JSONSerialize, Generic[T]
     Private: TType[T]
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"Owner[{item.__name__}]",
-            (Owner,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(Owner, item.__name__, Private=item)
 
     class Type(IntEnumu8):
         Public = 0
@@ -2067,13 +2065,8 @@ class PublicOwner(Owner[T]):
     type = Owner.Type.Public
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"PublicOwner[{item.__name__}]",
-            (PublicOwner,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(PublicOwner, item.__name__, Private=item)
 
     # This subtype is not generic
     # noinspection PyMissingConstructor
@@ -2101,13 +2094,8 @@ class PrivateOwner(Owner[T]):
         self.owner = owner
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"PrivateOwner[{item.__name__}]",
-            (PrivateOwner,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(PrivateOwner, item.__name__, Private=item)
 
     def dump(self) -> bytes:
         return self.owner.dump()
@@ -2124,13 +2112,8 @@ class Entry(EnumBaseSerialize, RustEnum, Serializable, JSONSerialize, Generic[T]
     Private: TType[T]
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"Entry[{item.__name__}]",
-            (Entry,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(Entry, item.__name__, Private=item)
 
     class Type(IntEnumu8):
         Constant = 0
@@ -2154,13 +2137,8 @@ class ConstantEntry(Entry[T]):
     type = Entry.Type.Constant
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"ConstantEntry[{item.__name__}]",
-            (ConstantEntry,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(ConstantEntry, item.__name__, Private=item)
 
     # noinspection PyMissingConstructor
     def __init__(self, *, plaintext: Plaintext):
@@ -2182,13 +2160,8 @@ class PublicEntry(Entry[T]):
     type = Entry.Type.Public
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"PublicEntry[{item.__name__}]",
-            (PublicEntry,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(PublicEntry, item.__name__, Private=item)
 
     # noinspection PyMissingConstructor
     def __init__(self, *, plaintext: Plaintext):
@@ -2215,13 +2188,8 @@ class PrivateEntry(Entry[T]):
         self.private = private
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"PrivateEntry[{item.__name__}]",
-            (PrivateEntry,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(PrivateEntry, item.__name__, Private=item)
 
     def dump(self) -> bytes:
         return self.type.dump() + self.private.dump()
@@ -2245,13 +2213,8 @@ class Record(Serializable, JSONSerialize, Generic[T]):
         self.version = version
 
     @tp_cache
-    def __class_getitem__(cls, item: TType[T]) -> GenericAlias:
-        param_type = type(
-            f"Record[{item.__name__}]",
-            (Record,),
-            {"Private": item}
-        )
-        return GenericAlias(param_type, item)
+    def __class_getitem__(cls, item: TType[T]) -> TType[Self]:
+        return specialize(Record, item.__name__, Private=item)
 
     def dump(self) -> bytes:
         res = b""
@@ -3314,9 +3277,14 @@ async def _fee_programs(
         if program_id in seen:
             return
         seen.add(program_id)
-        if program_id == "credits.aleo":
-            from node import Network
-            program, edition = Network.builtin_programs[block_height >= Network.consensus_v8_height]
+        from node import Network
+        if Network.is_builtin_program(program_id):
+            entry = Network.get_builtin_program_at(program_id, block_height)
+            if entry is None:
+                raise RuntimeError(f"program {program_id} not found at transaction")
+            program, edition = entry
+            for imported in program.imports:
+                await add_program(str(imported.program_id))
             result.append((program.dump(), int(edition)))
             return
         edition = await db.get_program_edition_at_context(program_id, block_height, transaction_index)

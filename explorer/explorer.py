@@ -84,7 +84,7 @@ class Explorer:
             await self.db.migrate()
             await self.check_clear()
             await self.check_dev_mode()
-            for program, edition in Network.builtin_programs:
+            for program, edition, _ in Network.builtin_programs:
                 await init_builtin_program(self.db, program, edition)
             await self.check_genesis()
             await self.check_revert()
