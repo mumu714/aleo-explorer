@@ -87,7 +87,7 @@ class DatabaseProgram(DatabaseBase):
                         "JOIN program_function pf on p.id = pf.program_id "
                         "WHERE p.transaction_deploy_id IS NULL "
                         "GROUP BY p.program_id, p.edition "
-                        "LIMIT 1"
+                        "ORDER BY p.program_id"
                     )
                     return await cur.fetchall()
                 except Exception as e:
