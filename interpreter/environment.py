@@ -6,6 +6,8 @@ class Registers:
     def __init__(self):
         self._registers: dict[int, Value] = {}
         self.owner: Address | None = None
+        # 构造函数里的 `edition` 操作数指的是正在部署的新版本，所以要 +1
+        self.is_constructor = False
 
     def __getitem__(self, index: int):
         if index not in self._registers:
